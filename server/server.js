@@ -28,15 +28,19 @@ const __dirname = path.dirname(__filename);
 const app = express();
 
 // 1. ✅ Security Headers
+// app.use(helmet({
+//     contentSecurityPolicy: {
+//         directives: {
+//             defaultSrc: ["'self'"],
+//             imgSrc: ["'self'", "data:", "https:"],
+//             scriptSrc: ["'self'"],
+//             styleSrc: ["'self'", "'unsafe-inline'"],
+//         }
+//     }
+// }));
+
 app.use(helmet({
-    contentSecurityPolicy: {
-        directives: {
-            defaultSrc: ["'self'"],
-            imgSrc: ["'self'", "data:", "https:"],
-            scriptSrc: ["'self'"],
-            styleSrc: ["'self'", "'unsafe-inline'"],
-        }
-    }
+    contentSecurityPolicy: false
 }));
 
 // 2. ✅ CORS - Restrict to your domain in production
