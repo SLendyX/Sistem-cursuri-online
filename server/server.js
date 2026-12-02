@@ -14,8 +14,16 @@ import progressRouter from "./routes/progress.js";
 import authorRouter from "./routes/author.js"
 import quizzesRouter from "./routes/quizes.js"
 import path from "path";
+import { fileURLToPath } from "url";
+
+
 
 dotenv.config();
+
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
 
 const app = express();
 
@@ -83,4 +91,14 @@ app.use("/api/quizzes", quizzesRouter);
 app.use("/api/author/quizzes", quizzesRouter); // For instructor routes
 
 const PORT = process.env.PORT || 5000;
+
+
+const clientDistPath = path.join(__dirname, "../client/dist");
+app.use(express.static(clientDistPath));
+
+app.use((req, res) => {
+  res.sendFile(path.join(clientDistPath, "index.html"));
+});
+
+
 app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
