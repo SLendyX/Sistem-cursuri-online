@@ -88,10 +88,10 @@ const requireProfessor = async (req, res, next) => {
     const userId = verifyToken(req);
     if (!userId) return res.status(401).json({ error: "Not authenticated" });
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
         const [user] = await conn.query("SELECT type FROM user WHERE id = ?", [userId]);
-        conn.release();
 
         if (user?.type !== 'professor') {
             return res.status(403).json({ error: "Only professors can modify courses" });
@@ -102,6 +102,8 @@ const requireProfessor = async (req, res, next) => {
     } catch (err) {
         console.error(err);
         return res.status(500).json({ error: "Failed to verify permissions" });
+    } finally {
+        if (conn) conn.release();
     }
 };
 
@@ -151,12 +153,12 @@ router.get("/courses/:id/structure", requireProfessor, async (req, res) => {
     const userId = req.userId
     const courseId = req.params.id;
     
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         const ownership = await ensureCourseOwner(conn, userId, courseId);
         if (!ownership.ok) {
-            conn.release();
             return res.status(ownership.status).json({ error: ownership.message });
         }
         
@@ -167,7 +169,6 @@ router.get("/courses/:id/structure", requireProfessor, async (req, res) => {
         );
         
         if (!course) {
-            conn.release();
             return res.status(404).json({ error: "Course not found" });
         }
         
@@ -215,8 +216,6 @@ router.get("/courses/:id/structure", requireProfessor, async (req, res) => {
             }
         });
         
-        conn.release();
-        
         res.json({
             course: { nume_curs: course.nume_curs },
             chapters: Array.from(chaptersMap.values())
@@ -225,6 +224,8 @@ router.get("/courses/:id/structure", requireProfessor, async (req, res) => {
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to load course structure" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -233,8 +234,9 @@ router.get("/courses/:id/structure", requireProfessor, async (req, res) => {
 router.get("/instructor/statistics", requireProfessor, async (req, res) => {
     const userId = req.userId;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
         // Get all professor's courses
         const courses = await conn.query("SELECT curs_id, nume_curs, pret, studenti_inrolati FROM curs WHERE autor_id = ?", [userId]);
 
@@ -249,8 +251,6 @@ router.get("/instructor/statistics", requireProfessor, async (req, res) => {
         const mostPopular = courses.reduce((max, course) =>
             course.studenti_inrolati > (max.studenti_inrolati || 0) ? course : max
             , {});
-
-        conn.release();
 
         res.json({
             totalCourses: courses.length,
@@ -269,6 +269,8 @@ router.get("/instructor/statistics", requireProfessor, async (req, res) => {
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to fetch statistics" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -277,12 +279,12 @@ router.get("/instructor/statistics", requireProfessor, async (req, res) => {
 router.get("/courses/:id", requireProfessor, async (req, res) => {
     const userId = req.userId;
     const courseId = req.params.id;
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         const ownership = await ensureCourseOwner(conn, userId, courseId);
         if (!ownership.ok) {
-            conn.release();
             return res.status(ownership.status).json({ error: ownership.message });
         }
 
@@ -290,12 +292,12 @@ router.get("/courses/:id", requireProfessor, async (req, res) => {
             "SELECT c.*, u.name FROM curs c JOIN user u ON c.autor_id = u.id WHERE c.autor_id = ? AND c.curs_id = ?",
             [userId, courseId]
         );
-        conn.release();
-
         if (!course) return res.status(404).json({ error: "Course not found" });
         res.json(course);
     } catch (err) {
         res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -304,17 +306,18 @@ router.get("/chapters/:id", requireProfessor, async (req, res) => {
     const userId = req.userId;
     const chapterId = req.params.id;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
         const [chapter] = await conn.query(
             "SELECT ch.* FROM chapter ch JOIN curs c ON ch.curs_id = c.curs_id WHERE ch.id = ? AND c.autor_id = ?", 
             [chapterId, userId]);
-        conn.release();
-
         if (!chapter) return res.status(404).json({ error: "Chapter not found" });
         res.json(chapter);
     } catch (err) {
         res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -323,23 +326,24 @@ router.get("/lessons/:id", requireProfessor, async (req, res) => {
     const userId = req.userId;
     const lessonId = req.params.id;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
         const [lesson] = await conn.query(
             "SELECT l.* FROM lesson l JOIN chapter ch ON l.chapter_id = ch.id JOIN curs c ON ch.curs_id = c.curs_id WHERE l.id = ? AND c.autor_id = ?", 
             [lessonId, userId]);
 
         if (!lesson) {
-            conn.release();
             return res.status(404).json({ error: "Lesson not found" });
         }
 
         const resources = await conn.query("SELECT label, url FROM lesson_resource WHERE lesson_id = ?", [lessonId]);
-        conn.release();
 
         res.json({ ...lesson, links: resources });
     } catch (err) {
         res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -351,12 +355,12 @@ router.get("/courses/:id/chapters", requireProfessor, async (req, res) => {
     const userId = req.userId;
     const courseId = req.params.id;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         const ownership = await ensureCourseOwner(conn, userId, courseId);
         if (!ownership.ok) {
-            conn.release();
             return res.status(ownership.status).json({ error: ownership.message });
         }
 
@@ -367,12 +371,12 @@ router.get("/courses/:id/chapters", requireProfessor, async (req, res) => {
                 ORDER BY position ASC`, //added autor_id
             [userId, courseId]
         );
-        conn.release();
-
         const chapters = rows.map(row => ({ ...row, type: "chapter" }));
         res.json(chapters);
     } catch (err) {
         res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -382,8 +386,9 @@ router.get("/chapters/:chapterId/lessons", requireProfessor, async (req, res) =>
     const userId = req.userId;
     const { chapterId } = req.params;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         const rows = await conn.query(
             `SELECT l.* FROM lesson as l
@@ -393,28 +398,30 @@ router.get("/chapters/:chapterId/lessons", requireProfessor, async (req, res) =>
                 ORDER BY position ASC`, //added author_id check
             [userId, chapterId]
         );
-        conn.release();
-
         const lessons = rows.map(row => ({ ...row, type: "lesson" }));
         res.json(lessons);
     } catch (err) {
         res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
 router.get("/my_courses", requireProfessor, async (req, res) => {
     const userId = req.userId;
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         const rows = await conn.query(
             "SELECT c.*, u.name FROM curs AS c JOIN user AS u ON c.autor_id = u.id WHERE c.autor_id = ? ORDER BY c.curs_id DESC",
             [userId]
         );
-        conn.release();
         res.json(rows);
     } catch (err) {
         res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -423,8 +430,9 @@ router.post("/courses", requireProfessor, upload.single('image'),  validateCours
     const userId = req.userId;
     const { numeCurs, descriere, dificultate, pret, category } = req.body;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         const finalImage = req.file ? `/images/${req.file.filename}` : '/images/default.jpg';
 
@@ -434,10 +442,11 @@ router.post("/courses", requireProfessor, upload.single('image'),  validateCours
             [userId, numeCurs, descriere, dificultate || 'usor', category || 'General', parseFloat(pret), finalImage]
         );
 
-        conn.release();
         res.json({ message: "Course created!" });
     } catch (err) {
         res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -446,12 +455,12 @@ router.post("/chapters", requireProfessor, async (req, res) => {
     const { courseId } = req.body;
     if (!courseId) return res.status(400).json({ error: "Missing courseId" });
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         const ownership = await ensureCourseOwner(conn, userId, courseId);
         if (!ownership.ok) {
-            conn.release();
             return res.status(ownership.status).json({ error: ownership.message });
         }
 
@@ -466,11 +475,12 @@ router.post("/chapters", requireProfessor, async (req, res) => {
             [courseId, "New Chapter", nextPosition]
         );
 
-        conn.release();
         res.json({ message: "Chapter created", id: Number(result.insertId), title: "New Chapter" });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -479,12 +489,12 @@ router.post("/lessons", requireProfessor, async (req, res) => {
     const { chapterId } = req.body;
     if (!chapterId) return res.status(400).json({ error: "Missing chapterId" });
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         const ownership = await ensureChapterOwner(conn, userId, chapterId);
         if (!ownership.ok) {
-            conn.release();
             return res.status(ownership.status).json({ error: ownership.message });
         }
 
@@ -499,11 +509,12 @@ router.post("/lessons", requireProfessor, async (req, res) => {
             [chapterId, "New Lesson", nextPosition]
         );
 
-        conn.release();
         res.json({ message: "Lesson created", id: Number(result.insertId), title: "New Lesson" });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -519,12 +530,12 @@ router.patch("/courses/:id", requireProfessor, upload.single('image'), async (re
         return res.status(400).json({ error: "Missing or invalid version" });
     }
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         const ownership = await ensureCourseOwner(conn, userId, courseId);
         if (!ownership.ok) {
-            conn.release();
             return res.status(ownership.status).json({ error: ownership.message });
         }
 
@@ -550,15 +561,15 @@ router.patch("/courses/:id", requireProfessor, upload.single('image'), async (re
         const result = await conn.query(sql, params);
         if (result.affectedRows === 0) {
             const [current] = await conn.query("SELECT version FROM curs WHERE curs_id = ?", [courseId]);
-            conn.release();
             return res.status(409).json({ error: "Version conflict", currentVersion: current?.version });
         }
-        conn.release();
 
         res.json({ message: "Course updated successfully", newImage, version: clientVersion + 1 });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to update course" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -572,12 +583,12 @@ router.patch("/chapters/:id", requireProfessor, async (req, res) => {
         return res.status(400).json({ error: "Missing or invalid version" });
     }
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         const ownership = await ensureChapterOwner(conn, userId, chapterId);
         if (!ownership.ok) {
-            conn.release();
             return res.status(ownership.status).json({ error: ownership.message });
         }
 
@@ -592,14 +603,14 @@ router.patch("/chapters/:id", requireProfessor, async (req, res) => {
 
         if (result.affectedRows === 0) {
             const [current] = await conn.query("SELECT version FROM chapter WHERE id = ?", [chapterId]);
-            conn.release();
             return res.status(409).json({ error: "Version conflict", currentVersion: current?.version });
         }
-        conn.release();
         res.json({ message: "Chapter updated successfully", version: clientVersion + 1 });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to update chapter" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -613,12 +624,12 @@ router.patch("/lessons/:id", requireProfessor, async (req, res) => {
         return res.status(400).json({ error: "Missing or invalid version" });
     }
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         const ownership = await ensureLessonOwner(conn, userId, lessonId);
         if (!ownership.ok) {
-            conn.release();
             return res.status(ownership.status).json({ error: ownership.message });
         }
 
@@ -635,7 +646,6 @@ router.patch("/lessons/:id", requireProfessor, async (req, res) => {
 
         if (result.affectedRows === 0) {
             const [current] = await conn.query("SELECT version FROM lesson WHERE id = ?", [lessonId]);
-            conn.release();
             return res.status(409).json({ error: "Version conflict", currentVersion: current?.version });
         }
 
@@ -651,11 +661,12 @@ router.patch("/lessons/:id", requireProfessor, async (req, res) => {
             }
         }
 
-        conn.release();
         res.json({ message: "Lesson and resources updated successfully", version: clientVersion + 1 });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to update lesson" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -664,19 +675,18 @@ router.delete("/courses/:id", requireProfessor, async (req, res) => {
     const userId = req.userId;
     const courseId = req.params.id;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         const ownership = await ensureCourseOwner(conn, userId, courseId);
         if (!ownership.ok) {
-            conn.release();
             return res.status(ownership.status).json({ error: ownership.message });
         }
 
         // Check for enrollments (optional - you can remove this check for hard delete)
         const enrollments = await conn.query("SELECT COUNT(*) as count FROM enrollment WHERE course_id = ?", [courseId]);
         if (enrollments[0].count > 0) {
-            conn.release();
             return res.status(400).json({
                 error: `Cannot delete course with ${enrollments[0].count} enrolled student(s)`,
                 hasStudents: true
@@ -686,11 +696,12 @@ router.delete("/courses/:id", requireProfessor, async (req, res) => {
         // Delete course (CASCADE will handle chapters, lessons, resources)
         await conn.query("DELETE FROM curs WHERE curs_id = ?", [courseId]);
 
-        conn.release();
         res.json({ message: "Course deleted successfully" });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to delete course" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -698,12 +709,12 @@ router.delete("/chapters/:id", requireProfessor, async (req, res) => {
     const userId = req.userId;
     const chapterId = req.params.id;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
         const ownership = await ensureChapterOwner(conn, userId, chapterId);
 
         if (!ownership.ok) {
-            conn.release();
             return res.status(ownership.status).json({ error: ownership.message });
         }
 
@@ -715,11 +726,12 @@ router.delete("/chapters/:id", requireProfessor, async (req, res) => {
             [curs_id, position]
         );
 
-        conn.release();
         res.json({ message: "Chapter deleted and order normalized" });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to delete chapter" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -727,12 +739,12 @@ router.delete("/lessons/:id", requireProfessor, async (req, res) => {
     const userId = req.userId;
     const lessonId = req.params.id;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
         const ownership = await ensureLessonOwner(conn, userId, lessonId);
 
         if (!ownership.ok) {
-            conn.release();
             return res.status(ownership.status).json({ error: ownership.message });
         }
 
@@ -744,11 +756,12 @@ router.delete("/lessons/:id", requireProfessor, async (req, res) => {
             [chapter_id, position]
         );
 
-        conn.release();
         res.json({ message: "Lesson deleted and order normalized" });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to delete lesson" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -761,8 +774,9 @@ router.put("/chapters/reorder", requireProfessor, async (req, res) => {
         return res.status(400).json({ error: "Missing chapter items" });
     }
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
         const ids = items.map(item => item.id);
         const placeholders = ids.map(() => '?').join(',');
 
@@ -775,13 +789,11 @@ router.put("/chapters/reorder", requireProfessor, async (req, res) => {
         );
 
         if (chapters.length !== ids.length) {
-            conn.release();
             return res.status(404).json({ error: "One or more chapters not found" });
         }
 
         const unauthorized = chapters.some(ch => ch.autor_id !== userId);
         if (unauthorized) {
-            conn.release();
             return res.status(403).json({ error: "Not authorized to reorder these chapters" });
         }
 
@@ -791,11 +803,12 @@ router.put("/chapters/reorder", requireProfessor, async (req, res) => {
                 [index + 1, items[index].id]
             );
         }
-        conn.release();
         res.json({ message: "Chapters reordered successfully" });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to reorder chapters" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -807,8 +820,9 @@ router.put("/lessons/reorder", requireProfessor, async (req, res) => {
         return res.status(400).json({ error: "Missing lesson items" });
     }
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
         const ids = items.map(item => item.id);
         const placeholders = ids.map(() => '?').join(',');
 
@@ -822,13 +836,11 @@ router.put("/lessons/reorder", requireProfessor, async (req, res) => {
         );
 
         if (lessons.length !== ids.length) {
-            conn.release();
             return res.status(404).json({ error: "One or more lessons not found" });
         }
 
         const unauthorized = lessons.some(lesson => lesson.autor_id !== userId);
         if (unauthorized) {
-            conn.release();
             return res.status(403).json({ error: "Not authorized to reorder these lessons" });
         }
 
@@ -838,11 +850,12 @@ router.put("/lessons/reorder", requireProfessor, async (req, res) => {
                 [index + 1, items[index].id]
             );
         }
-        conn.release();
         res.json({ message: "Lessons reordered successfully" });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to reorder lessons" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 

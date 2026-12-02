@@ -11,13 +11,15 @@ const pool = mariadb.createPool({
 });
 
 (async () => {
+  let conn;
   try {
-    const conn = await pool.getConnection();
+    conn = await pool.getConnection();
     console.log("✅ Connected to MariaDB!");
-    conn.release();
-    process.exit(0);
   } catch (err) {
     console.error("❌ Connection failed:", err);
-    process.exit(1);
+    process.exitCode = 1;
+  } finally {
+    if (conn) conn.release();
+    await pool.end();
   }
 })();

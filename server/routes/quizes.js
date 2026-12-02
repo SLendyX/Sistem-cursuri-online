@@ -27,8 +27,9 @@ router.get("/lesson/:lessonId", async (req, res) => {
 
     const { lessonId } = req.params;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         // Check enrollment
         const [enrollment] = await conn.query(
@@ -41,7 +42,6 @@ router.get("/lesson/:lessonId", async (req, res) => {
         );
 
         if (!enrollment) {
-            conn.release();
             return res.status(403).json({ error: "Not enrolled in this course" });
         }
 
@@ -52,7 +52,6 @@ router.get("/lesson/:lessonId", async (req, res) => {
         );
 
         if (!quiz) {
-            conn.release();
             return res.json({ hasQuiz: false });
         }
 
@@ -77,8 +76,6 @@ router.get("/lesson/:lessonId", async (req, res) => {
             "SELECT id, started_at, completed_at, score, passed FROM quiz_attempt WHERE user_id = ? AND quiz_id = ? ORDER BY started_at DESC",
             [userId, quiz.id]
         );
-
-        conn.release();
 
         // Group options by question
         const questionsWithOptions = questions.map(q => ({
@@ -105,6 +102,8 @@ router.get("/lesson/:lessonId", async (req, res) => {
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to load quiz" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -116,8 +115,9 @@ router.post("/:quizId/submit", async (req, res) => {
     const { quizId } = req.params;
     const { answers, startedAt } = req.body; // answers: { questionId: [optionIds] }
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         // Get quiz details
         const [quiz] = await conn.query(
@@ -126,7 +126,6 @@ router.post("/:quizId/submit", async (req, res) => {
         );
 
         if (!quiz) {
-            conn.release();
             return res.status(404).json({ error: "Quiz not found" });
         }
 
@@ -188,8 +187,6 @@ router.post("/:quizId/submit", async (req, res) => {
             [userId, quizId, startedAt, scorePercentage, passed ? 1 : 0, JSON.stringify(answers)]
         );
 
-        conn.release();
-
         res.json({
             score: scorePercentage,
             passed,
@@ -199,6 +196,8 @@ router.post("/:quizId/submit", async (req, res) => {
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to submit quiz" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -211,8 +210,9 @@ router.post("/author/quizzes", async (req, res) => {
 
     const { lessonId, title, description, timeLimit, passingScore } = req.body;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         // Verify ownership
         const [lesson] = await conn.query(
@@ -225,7 +225,6 @@ router.post("/author/quizzes", async (req, res) => {
         );
 
         if (!lesson || lesson.autor_id !== userId) {
-            conn.release();
             return res.status(403).json({ error: "Not authorized" });
         }
 
@@ -235,11 +234,12 @@ router.post("/author/quizzes", async (req, res) => {
             [lessonId, title || "New Quiz", description || "", timeLimit, passingScore || 70]
         );
 
-        conn.release();
         res.json({ message: "Quiz created", quizId: Number(result.insertId) });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to create quiz" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -250,8 +250,9 @@ router.get("/author/quizzes/:quizId", async (req, res) => {
 
     const { quizId } = req.params;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         // Get quiz with ownership check
         const [quiz] = await conn.query(
@@ -265,7 +266,6 @@ router.get("/author/quizzes/:quizId", async (req, res) => {
         );
 
         if (!quiz || quiz.autor_id !== userId) {
-            conn.release();
             return res.status(403).json({ error: "Not authorized" });
         }
 
@@ -287,8 +287,6 @@ router.get("/author/quizzes/:quizId", async (req, res) => {
             );
         }
 
-        conn.release();
-
         const questionsWithOptions = questions.map(q => ({
             ...q,
             options: options.filter(o => o.question_id === q.id)
@@ -298,6 +296,8 @@ router.get("/author/quizzes/:quizId", async (req, res) => {
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to load quiz" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -309,8 +309,9 @@ router.patch("/author/quizzes/:quizId", async (req, res) => {
     const { quizId } = req.params;
     const { title, description, timeLimit, passingScore, maxAttempts, isPublished, version } = req.body;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         // Verify ownership
         const [quiz] = await conn.query(
@@ -324,7 +325,6 @@ router.patch("/author/quizzes/:quizId", async (req, res) => {
         );
 
         if (!quiz || quiz.autor_id !== userId) {
-            conn.release();
             return res.status(403).json({ error: "Not authorized" });
         }
 
@@ -342,15 +342,15 @@ router.patch("/author/quizzes/:quizId", async (req, res) => {
         );
 
         if (result.affectedRows === 0) {
-            conn.release();
             return res.status(409).json({ error: "Version conflict" });
         }
 
-        conn.release();
         res.json({ message: "Quiz updated", version: version + 1 });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to update quiz" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -362,8 +362,9 @@ router.post("/author/quizzes/:quizId/questions", async (req, res) => {
     const { quizId } = req.params;
     const { questionText, questionType, points, options } = req.body;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         // Verify ownership
         const [quiz] = await conn.query(
@@ -377,7 +378,6 @@ router.post("/author/quizzes/:quizId/questions", async (req, res) => {
         );
 
         if (!quiz || quiz.autor_id !== userId) {
-            conn.release();
             return res.status(403).json({ error: "Not authorized" });
         }
 
@@ -409,11 +409,12 @@ router.post("/author/quizzes/:quizId/questions", async (req, res) => {
             }
         }
 
-        conn.release();
         res.json({ message: "Question added", questionId });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to add question" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -425,8 +426,9 @@ router.patch("/author/questions/:questionId", async (req, res) => {
     const { questionId } = req.params;
     const { questionText, questionType, points, options } = req.body;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         // Verify ownership
         const [question] = await conn.query(
@@ -441,7 +443,6 @@ router.patch("/author/questions/:questionId", async (req, res) => {
         );
 
         if (!question || question.autor_id !== userId) {
-            conn.release();
             return res.status(403).json({ error: "Not authorized" });
         }
 
@@ -468,11 +469,12 @@ router.patch("/author/questions/:questionId", async (req, res) => {
             }
         }
 
-        conn.release();
         res.json({ message: "Question updated" });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to update question" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -483,8 +485,9 @@ router.delete("/author/questions/:questionId", async (req, res) => {
 
     const { questionId } = req.params;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         const [question] = await conn.query(
             `SELECT qq.*, qq.quiz_id, qq.position, c.autor_id
@@ -498,7 +501,6 @@ router.delete("/author/questions/:questionId", async (req, res) => {
         );
 
         if (!question || question.autor_id !== userId) {
-            conn.release();
             return res.status(403).json({ error: "Not authorized" });
         }
 
@@ -510,11 +512,12 @@ router.delete("/author/questions/:questionId", async (req, res) => {
             [question.quiz_id, question.position]
         );
 
-        conn.release();
         res.json({ message: "Question deleted" });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to delete question" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 

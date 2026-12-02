@@ -19,14 +19,16 @@ const verifyToken = (req) => {
 };
 
 router.get("/", async (req, res) => {
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
         const rows = await conn.query("SELECT * FROM user LIMIT 30");
-        conn.release();
         res.json(rows);
 
     } catch (err) {
         res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -37,19 +39,21 @@ router.patch("/profile", async (req, res) => {
 
     const { name } = req.body;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         await conn.query(
             "UPDATE user SET name = ? WHERE id = ?",
             [name, userId]
         );
 
-        conn.release();
         res.json({ message: "Profile updated successfully" });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to update profile" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -143,8 +147,9 @@ router.delete("/profile", async (req, res) => {
 router.get("/instructor/:id", async (req, res) => {
     const instructorId = req.params.id;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         // Get instructor info
         const [instructor] = await conn.query(
@@ -153,7 +158,6 @@ router.get("/instructor/:id", async (req, res) => {
         );
 
         if (!instructor) {
-            conn.release();
             return res.status(404).json({ error: "Instructor not found" });
         }
 
@@ -179,8 +183,6 @@ router.get("/instructor/:id", async (req, res) => {
             [instructorId]
         );
 
-        conn.release();
-
         res.json({
             instructor: {
                 id: instructor.id,
@@ -199,6 +201,8 @@ router.get("/instructor/:id", async (req, res) => {
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to fetch instructor profile" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 

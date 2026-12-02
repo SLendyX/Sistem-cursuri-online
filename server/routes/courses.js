@@ -33,8 +33,9 @@ const requireErollement = async (req, res, next) => {
     if (!userId) return res.status(401).json({ error: "Not authenticated" });
     const lessonId = req.params.id;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         const [enrollment] = await conn.query(
             `SELECT e.id FROM lesson as l
@@ -45,8 +46,6 @@ const requireErollement = async (req, res, next) => {
             `,
             [lessonId, userId]
         );
-
-        conn.release();
 
         console.log(enrollment)
 
@@ -59,6 +58,8 @@ const requireErollement = async (req, res, next) => {
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to check enrollment" });
+    } finally {
+        if (conn) conn.release();
     }
 };
 
@@ -69,8 +70,9 @@ const requireErollement = async (req, res, next) => {
 router.get("/courses", async (req, res) => {
     const { search, sortBy, category } = req.query;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         let query = `SELECT c.*, u.name FROM curs AS c 
                      JOIN user AS u ON c.autor_id = u.id 
@@ -110,10 +112,11 @@ router.get("/courses", async (req, res) => {
         }
 
         const rows = await conn.query(query, params);
-        conn.release();
         res.json(rows);
     } catch (err) {
         res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -122,26 +125,28 @@ router.get("/courses", async (req, res) => {
 //this will be modified for student only
 router.get("/courses/:id", async (req, res) => {
     const courseId = req.params.id;
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
         const [course] = await conn.query(
             "SELECT c.*, u.name FROM curs c JOIN user u ON c.autor_id = u.id WHERE c.curs_id = ? AND c.is_published = 1", //added is_published check
             [courseId]
         );
-        conn.release();
-
         if (!course) return res.status(404).json({ error: "Course not found" });
         res.json(course);
     } catch (err) {
         res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
 // GET /api/categories - Get all available categories
 //student only
 router.get("/categories", async (req, res) => {
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
         const categories = await conn.query(
             `SELECT DISTINCT category, COUNT(*) as count 
              FROM curs 
@@ -149,11 +154,11 @@ router.get("/categories", async (req, res) => {
              GROUP BY category 
              ORDER BY category ASC`
         );
-        conn.release();
-
         res.json(categories);
     } catch (err) {
         res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -164,18 +169,19 @@ router.get("/categories", async (req, res) => {
 router.get("/courses/:id/chapters", async (req, res) => {
     const courseId = req.params.id;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
         const rows = await conn.query(
             "SELECT * FROM chapter WHERE curs_id = ? AND is_published = 1 ORDER BY position ASC", //added is_published
             [courseId]
         );
-        conn.release();
-
         const chapters = rows.map(row => ({ ...row, type: "chapter" }));
         res.json(chapters);
     } catch (err) {
         res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -184,18 +190,19 @@ router.get("/courses/:id/chapters", async (req, res) => {
 router.get("/chapters/:chapterId/lessons", async (req, res) => {
     const { chapterId } = req.params;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
         const rows = await conn.query(
             "SELECT * FROM lesson WHERE chapter_id = ? AND is_published = 1 ORDER BY position ASC", //added is published
             [chapterId]
         );
-        conn.release();
-
         const lessons = rows.map(row => ({ ...row, type: "lesson" }));
         res.json(lessons);
     } catch (err) {
         res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -204,36 +211,39 @@ router.get("/chapters/:chapterId/lessons", async (req, res) => {
 router.get("/chapters/:id", async (req, res) => {
     const chapterId = req.params.id;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
         const [chapter] = await conn.query("SELECT * FROM chapter WHERE id = ? AND is_published = 1", [chapterId]); //added is_published
-        conn.release();
 
         if (!chapter) return res.status(404).json({ error: "Chapter not found" });
         res.json(chapter);
     } catch (err) {
         res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
 router.get("/lessons/:id", requireErollement, async (req, res) => {
     const lessonId = req.lessonId;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
         const [lesson] = await conn.query("SELECT * FROM lesson WHERE id = ? AND is_published = 1", [lessonId]); //added is_published
 
         if (!lesson) {
-            conn.release();
             return res.status(404).json({ error: "Lesson not found" });
         }
 
         const resources = await conn.query("SELECT label, url FROM lesson_resource WHERE lesson_id = ?", [lessonId]);
-        conn.release();
 
         res.json({ ...lesson, links: resources });
     } catch (err) {
         res.status(500).json({ error: err.message });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -243,8 +253,9 @@ router.get("/lessons/:id", requireErollement, async (req, res) => {
 router.get("/courses/:id/structure", async (req, res) => {
     const courseId = req.params.id;
     
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
         
         // Get course
         const [course] = await conn.query(
@@ -253,7 +264,6 @@ router.get("/courses/:id/structure", async (req, res) => {
         );
         
         if (!course) {
-            conn.release();
             return res.status(404).json({ error: "Course not found" });
         }
         
@@ -299,8 +309,6 @@ router.get("/courses/:id/structure", async (req, res) => {
             }
         });
         
-        conn.release();
-        
         res.json({
             course: { nume_curs: course.nume_curs },
             chapters: Array.from(chaptersMap.values())
@@ -309,6 +317,8 @@ router.get("/courses/:id/structure", async (req, res) => {
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to load course structure" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -320,8 +330,9 @@ router.get("/courses/:id/structure", async (req, res) => {
 router.get("/courses/:id/reviews", async (req, res) => {
     const courseId = req.params.id;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         const reviews = await conn.query(
             `SELECT r.*, u.name, u.username 
@@ -338,8 +349,6 @@ router.get("/courses/:id/reviews", async (req, res) => {
             [courseId]
         );
 
-        conn.release();
-
         res.json({
             reviews,
             averageRating: avgRating?.avg || 0,
@@ -348,6 +357,8 @@ router.get("/courses/:id/reviews", async (req, res) => {
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to fetch reviews" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -364,8 +375,9 @@ router.post("/courses/:id/reviews", async (req, res) => {
         return res.status(400).json({ error: "Rating must be between 1 and 5" });
     }
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         // Check enrollment and progress
         const [enrollment] = await conn.query(
@@ -375,12 +387,10 @@ router.post("/courses/:id/reviews", async (req, res) => {
         );
 
         if (!enrollment) {
-            conn.release();
             return res.status(403).json({ error: "You must be enrolled to leave a review" });
         }
 
         if (enrollment.progress_percentage < 20) {
-            conn.release();
             return res.status(403).json({ error: "Complete at least 20% of the course to leave a review" });
         }
 
@@ -415,11 +425,12 @@ router.post("/courses/:id/reviews", async (req, res) => {
             [Number(avgRating.avg || 0), courseId]  // ← ADD Number() HERE
         );
 
-        conn.release();
         res.json({ message: "Review submitted successfully" });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to submit review" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 

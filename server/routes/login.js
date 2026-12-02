@@ -15,17 +15,19 @@ async function fakeDelay() {
 }
 
 async function findUserByUsername(username) {
+  let conn;
   try {
-    const conn = await pool.getConnection();
+    conn = await pool.getConnection();
     const rows = await conn.query(
       "SELECT id, username, password, email_verified FROM user WHERE username = ? OR email = ?",
       [username, username]
     );
-    conn.release();
     return rows[0];
   } catch (err) {
     console.error("Login error:", err);
     throw err;
+  } finally {
+    if (conn) conn.release();
   }
 }
 
@@ -74,18 +76,19 @@ router.get("/profile", async (req, res) => {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     let rows;
 
+    let conn;
     try{
-      const conn = await pool.getConnection();
+      conn = await pool.getConnection();
 
       [rows] = await conn.query(
         `Select username, email, name, type, email_verified from user where id = ?`,
         [decoded.userId]
       );
-      conn.release();
-
     }catch(err){
       console.error("Login error:", err);
       throw err;
+    } finally {
+      if (conn) conn.release();
     }
 
     res.json({ userId: decoded.userId, ...rows, isLogged:true });
@@ -108,8 +111,9 @@ router.post("/register", async (req, res) => {
   const placeholders = valuesArray.map(() => '?').join(',');
   let userId
 
+  let conn;
   try{
-    const conn = await pool.getConnection();
+    conn = await pool.getConnection();
 
     await conn.query(
       `INSERT INTO user (username, email, password, type, name) VALUES (${placeholders})`,
@@ -126,8 +130,6 @@ router.post("/register", async (req, res) => {
       process.env.EMAIL_TOKEN_SECRET,
       { expiresIn: "15m" }
     );
-
-    conn.release();
 
     const verificationLink = `http://localhost:5000/api/auth/verify-email?token=${token}`;
 
@@ -151,20 +153,22 @@ router.post("/register", async (req, res) => {
     }
 
     res.status(500).json({ error: errMsg });
+  } finally {
+    if (conn) conn.release();
   }
 })
 
 router.get("/auth/verify-email", async (req, res) => {
   const { token } = req.query;
+  let conn;
   try {
     const decoded = jwt.verify(token, process.env.EMAIL_TOKEN_SECRET);
-    const conn = await pool.getConnection();
+    conn = await pool.getConnection();
 
     // console.log(`userID: ${JSON.stringify(decoded.userId)}\ndecoded: ${JSON.stringify(decoded)}`)
 
 
     await conn.query("UPDATE user SET email_verified = ? WHERE id = ?", [true, decoded.userId]);
-    conn.release();
 
     
 
@@ -175,6 +179,8 @@ router.get("/auth/verify-email", async (req, res) => {
     // console.error("Verification failed")
 
     res.status(500).json({ error: "Verification failed" });
+  } finally {
+    if (conn) conn.release();
   }
 })
 

@@ -26,8 +26,9 @@ router.get("/progress/:courseId", async (req, res) => {
 
     const { courseId } = req.params;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         // Get all completed lesson IDs for this course
         const completed = await conn.query(
@@ -39,14 +40,14 @@ router.get("/progress/:courseId", async (req, res) => {
             [userId, courseId]
         );
 
-        conn.release();
-
         res.json({
             completedLessonIds: completed.map(row => row.lesson_id)
         });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to fetch progress" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -58,8 +59,9 @@ router.post("/progress/lesson/:lessonId", async (req, res) => {
     const { lessonId } = req.params;
     const { isCompleted } = req.body;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         if (isCompleted) {
             // Mark as completed (UPSERT)
@@ -84,11 +86,12 @@ router.post("/progress/lesson/:lessonId", async (req, res) => {
         // FIXED: Update enrollment progress percentage with proper BigInt handling
         await updateCourseProgress(conn, userId, lessonId);
 
-        conn.release();
         res.json({ message: "Progress updated" });
     } catch (err) {
         console.error("Error updating lesson progress:", err);
         res.status(500).json({ error: "Failed to update progress" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -167,8 +170,9 @@ router.get("/enrollments", async (req, res) => {
     const userId = verifyToken(req);
     if (!userId) return res.status(401).json({ error: "Not authenticated" });
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         const enrollments = await conn.query(
             `SELECT 
@@ -205,11 +209,12 @@ router.get("/enrollments", async (req, res) => {
             progress_percentage: Number(enrollment.progress_percentage || 0)
         }));
 
-        conn.release();
         res.json(enrichedEnrollments);
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to fetch enrollments" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -220,8 +225,9 @@ router.post("/enroll/:courseId", async (req, res) => {
 
     const { courseId } = req.params;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         // Check if already enrolled
         const [existing] = await conn.query(
@@ -230,7 +236,6 @@ router.post("/enroll/:courseId", async (req, res) => {
         );
 
         if (existing) {
-            conn.release();
             return res.status(400).json({ error: "Already enrolled in this course" });
         }
 
@@ -241,13 +246,11 @@ router.post("/enroll/:courseId", async (req, res) => {
         );
 
         if (!course) {
-            conn.release();
             return res.status(404).json({ error: "Course not found" });
         }
 
         // Check if user is the course author
         if (course.autor_id === userId) {
-            conn.release();
             return res.status(400).json({ error: "You cannot enroll in your own course" });
         }
 
@@ -263,11 +266,12 @@ router.post("/enroll/:courseId", async (req, res) => {
             [courseId]
         );
 
-        conn.release();
         res.json({ message: "Successfully enrolled!" });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to enroll" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
@@ -278,19 +282,21 @@ router.get("/check-enrollment/:courseId", async (req, res) => {
 
     const { courseId } = req.params;
 
+    let conn;
     try {
-        const conn = await pool.getConnection();
+        conn = await pool.getConnection();
 
         const [enrollment] = await conn.query(
             "SELECT id FROM enrollment WHERE user_id = ? AND course_id = ?",
             [userId, courseId]
         );
 
-        conn.release();
         res.json({ isEnrolled: !!enrollment });
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: "Failed to check enrollment" });
+    } finally {
+        if (conn) conn.release();
     }
 });
 
