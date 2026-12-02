@@ -9,7 +9,8 @@ const pool = mariadb.createPool({
   password: process.env.DB_PASS,
   database: process.env.DB_NAME,
   port: process.env.DB_PORT || 3307,
-  connectionLimit: 10
+  ssl: { rejectUnauthorized: false },
+  connectionLimit: 5
 
 });
 
