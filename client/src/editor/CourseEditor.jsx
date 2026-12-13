@@ -53,6 +53,7 @@ export default function CourseEditor({courseId, initialData, queryClient}) {
 
         // Handle Image
         if (dataToSave.imageFile) {
+            console.log(dataToSave.imageFile)
             formData.append('image', dataToSave.imageFile);
         }
 
