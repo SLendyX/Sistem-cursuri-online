@@ -104,11 +104,18 @@ export default function CourseEditor({courseId, initialData, queryClient}) {
         onConflict: handleConflict
     });
 
+    const MAX_SIZE = 10 * 1024 * 1024;
 
     // 4. FILE UPLOAD HANDLER
     const handleFileChange = (e) => {
         const file = e.target.files[0];
         if (file) {
+            if (file.size > MAX_SIZE) {
+            showAlert("Image is too large. Maximum size is 5MB.", "error");
+            e.target.value = ""; // Reset input so they can pick another file
+            return;
+        }
+
             // Update preview immediately
             setThumbnail(URL.createObjectURL(file));
             // Update state -> Triggers Hook -> Triggers Save

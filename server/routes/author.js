@@ -46,7 +46,7 @@ const upload = multer({
     storage: storage, 
     fileFilter: fileFilter,
     limits: {
-        fileSize: 5 * 1024 * 1024, // 5MB limit
+        fileSize: 10 * 1024 * 1024, // 5MB limit
         files: 1
     }
 });
@@ -870,6 +870,20 @@ router.put("/lessons/reorder", requireProfessor, async (req, res) => {
         if (conn) conn.release();
     }
 });
+
+
+router.use((err, req, res, next) => {
+    if (err instanceof multer.MulterError) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+            return res.status(413).json({ error: "Image is too large. Maximum size is 5MB." });
+        }
+        return res.status(400).json({ error: err.message });
+    }
+    if (err) {
+        return res.status(400).json({ error: err.message });
+    }
+    next();
+})
 
 
 export default router;
