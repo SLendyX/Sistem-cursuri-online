@@ -52,15 +52,15 @@ export default function CourseEditor({courseId, initialData, queryClient}) {
         formData.append('version', version);
 
         // Handle Image
-        if (dataToSave.imageFile) {
-            console.log(dataToSave.imageFile)
-            formData.append('image', dataToSave.imageFile);
+        if (imageFile) {
+            console.log(imageFile)
+            formData.append('image', imageFile);
         }
 
         const response = await fetch(`/api/author/courses/${courseId}`, {
             method: 'PATCH',
             body: formData,
-            keepalive: true, // Important for tab closing
+            keepalive: !imageFile, // Important for tab closing
         });
 
         if (!response.ok) {
@@ -79,7 +79,7 @@ export default function CourseEditor({courseId, initialData, queryClient}) {
             setImageFile(null); // Clear the file input so we don't re-upload it next time
         }
 
-    }, [courseId, version]); // Dependencies
+    }, [courseId, version, imageFile]); // Dependencies
 
     //Conflict function
     const handleConflict = () => {
