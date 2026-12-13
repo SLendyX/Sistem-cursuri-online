@@ -3,6 +3,7 @@ import pool from "../db/pool.js";
 import cookieParser from "cookie-parser";
 import jwt from "jsonwebtoken";
 import multer from "multer";
+import cloudinary from "../cloudinary.js";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from 'url';
@@ -24,15 +25,17 @@ if (!fs.existsSync(uploadDir)) {
     fs.mkdirSync(uploadDir, { recursive: true });
 }
 
-const storage = multer.diskStorage({
-    destination: function (req, file, cb) {
-        cb(null, uploadDir);
-    },
-    filename: function (req, file, cb) {
-        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-        cb(null, uniqueSuffix + path.extname(file.originalname));
-    }
-});
+// const storage = multer.diskStorage({
+//     destination: function (req, file, cb) {
+//         cb(null, uploadDir);
+//     },
+//     filename: function (req, file, cb) {
+//         const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+//         cb(null, uniqueSuffix + path.extname(file.originalname));
+//     }
+// });
+
+const storage = multer.memoryStorage()
 
 const fileFilter = (req, file, cb) => {
     if (file.mimetype.startsWith('image/')) cb(null, true);
@@ -47,6 +50,14 @@ const upload = multer({
         files: 1
     }
 });
+
+const uploadToCloudinary = async(file) => {
+    const base64 = `data:${file.mimetype};base64,${file.buffer.toString("base64")}` 
+    const result = await cloudinary.uploader(base64, {
+        folder: "cursuri"
+    })
+    return result.secure_url
+}
 
 // --- Token Verification ---
 const verifyToken = (req) => {
@@ -434,7 +445,7 @@ router.post("/courses", requireProfessor, upload.single('image'),  validateCours
     try {
         conn = await pool.getConnection();
 
-        const finalImage = req.file ? `/images/${req.file.filename}` : '/images/default.jpg';
+        const finalImage = req.file ? await uploadToCloudinary(req.file) : '/images/default.jpg';
 
         await conn.query(
             `INSERT INTO curs (autor_id, nume_curs, descriere, dificultate, category, pret, thumbnail_url, rating, is_published) 
@@ -523,7 +534,6 @@ router.patch("/courses/:id", requireProfessor, upload.single('image'), async (re
     const userId = req.userId;
     const courseId = req.params.id;
     const { numeCurs, descriere, dificultate, pret, isPublished, category } = req.body;
-    const newImage = req.file ? `/images/${req.file.filename}` : null;
     const clientVersion = Number(req.body.version);
 
     if (!Number.isInteger(clientVersion)) {
@@ -538,6 +548,8 @@ router.patch("/courses/:id", requireProfessor, upload.single('image'), async (re
         if (!ownership.ok) {
             return res.status(ownership.status).json({ error: ownership.message });
         }
+
+        const newImage = req.file ? await uploadToCloudinary(req.file) : null
 
         let sql = `UPDATE curs SET 
                    nume_curs = COALESCE(?, nume_curs),
