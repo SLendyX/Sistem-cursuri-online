@@ -1,5 +1,7 @@
 # Sistem Cursuri Online
 
+-Link to deployed app: [Learnify](https://sistem-cursuri-online.onrender.com/)
+
 ## Structura site
 
 * login
